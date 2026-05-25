@@ -1387,6 +1387,41 @@ static RTC_RTP_TRANSCEIVER_DIRECTION getLocalDirectionFromRemoteMediaDescription
     return RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE;
 }
 
+// Intersect the application-configured local direction with what the remote offer permits.
+// invertedRemote is the remote m-line direction already mapped to our perspective
+// (e.g. remote `a=sendonly` -> RECVONLY here). The result is the direction we should
+// place on the transceiver before createAnswer fires, so we don't clobber an explicit
+// app intent (e.g. SENDONLY) with a permissive remote (e.g. SENDRECV).
+static RTC_RTP_TRANSCEIVER_DIRECTION intersectLocalDirectionWithRemote(RTC_RTP_TRANSCEIVER_DIRECTION local,
+                                                                       RTC_RTP_TRANSCEIVER_DIRECTION invertedRemote)
+{
+    BOOL localCanSend, localCanRecv, remoteCanSend, remoteCanRecv;
+
+    if (local == RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE || invertedRemote == RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE) {
+        return RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE;
+    }
+    // No explicit local direction set yet — defer to inverted remote.
+    if (local == RTC_RTP_TRANSCEIVER_DIRECTION_UNINITIALIZED) {
+        return invertedRemote;
+    }
+
+    localCanSend = (local == RTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV || local == RTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY);
+    localCanRecv = (local == RTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV || local == RTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY);
+    remoteCanSend = (invertedRemote == RTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV || invertedRemote == RTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY);
+    remoteCanRecv = (invertedRemote == RTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV || invertedRemote == RTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY);
+
+    if (localCanSend && remoteCanSend && localCanRecv && remoteCanRecv) {
+        return RTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV;
+    }
+    if (localCanSend && remoteCanSend) {
+        return RTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY;
+    }
+    if (localCanRecv && remoteCanRecv) {
+        return RTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY;
+    }
+    return RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE;
+}
+
 // primarily used for creating a list of transceivers corresponding to each media m-line to respond to an offer with an answer
 // This function generates the pAnswerTransceivers list which contains transceivers corresponding to each m-line in correct order
 // To generate this list, it traverses over each m-line, first checks if it has a user-created transceiver present using findCodecInTransceivers
@@ -1632,7 +1667,12 @@ STATUS findTransceiversByRemoteDescription(PKvsPeerConnection pKvsPeerConnection
         pKvsRtpTransceiver = (PKvsRtpTransceiver) item;
         CHK_STATUS(hashTableContains(pSeenTransceivers, (UINT64) pKvsRtpTransceiver, &inSeenTransceivers));
         if (inSeenTransceivers) {
-            pKvsRtpTransceiver->transceiver.direction = getLocalDirectionFromRemoteMediaDescription(pMediaDescription);
+            // Intersect: keep the app's explicit local intent (e.g. SENDONLY) when the
+            // remote offer is more permissive (e.g. SENDRECV). Without this, a recvonly
+            // local transceiver paired with a sendrecv offer would advertise sendrecv
+            // back, dropping the app's `a=recvonly`.
+            pKvsRtpTransceiver->transceiver.direction = intersectLocalDirectionWithRemote(
+                pKvsRtpTransceiver->transceiver.direction, getLocalDirectionFromRemoteMediaDescription(pMediaDescription));
         }
         pCurNode = pCurNode->pNext;
     }
