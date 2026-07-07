@@ -162,6 +162,12 @@ STATUS createSignalingSync(PSignalingClientInfoInternal pClientInfo, PChannelInf
 
     MEMSET(&creationInfo, 0x00, SIZEOF(struct lws_context_creation_info));
     creationInfo.options = LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT;
+#ifdef LWS_SERVER_OPTION_H2_JUST_FIX_WINDOW_UPDATE_OVERFLOW
+    // KVS resource endpoints negotiate HTTP/2 and advertise a flow-control window
+    // that overshoots the RFC 7540 max (2^31-1) by one; lws rejects it and the
+    // GetIceServerConfig call fails. This option clamps the overshoot instead.
+    creationInfo.options |= LWS_SERVER_OPTION_H2_JUST_FIX_WINDOW_UPDATE_OVERFLOW;
+#endif
     creationInfo.port = CONTEXT_PORT_NO_LISTEN;
     creationInfo.protocols = pProtocols;
     creationInfo.timeout_secs = SIGNALING_SERVICE_API_CALL_TIMEOUT_IN_SECONDS;
