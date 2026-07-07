@@ -26,7 +26,15 @@ PRIVATE_API STATUS readCACertificate(PCHAR pCaCertPath, PBYTE* ppCaCertBuf, PUIN
     CHK_STATUS(readFile(pCaCertPath, FALSE, cert_buf, &cert_len));
 
     *ppCaCertBuf = cert_buf;
+#ifdef KVS_USE_MBEDTLS
+    // mbedTLS's x509 parser treats the buffer as PEM only when buf[len-1]=='\0',
+    // i.e. buflen must include the NUL terminator (per mbedtls_x509_crt_parse);
+    // otherwise it tries DER and fails with MBEDTLS_ERR_X509_INVALID_FORMAT. The
+    // OpenSSL path expects the content length, so leave it unchanged there.
+    *pCaCertBufLen = (UINT32) cert_len + 1;
+#else
     *pCaCertBufLen = (UINT32) cert_len;
+#endif
     cert_buf = NULL; // So that it is not freed by SAFE_MEMFREE
 
 CleanUp:
