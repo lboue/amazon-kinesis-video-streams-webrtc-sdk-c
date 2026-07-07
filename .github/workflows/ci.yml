@@ -133,6 +133,18 @@ jobs:
         run: |
           brew install srtp libusrsctp libwebsockets googletest
 
+      # The mbedTLS 4 build fetches libwebsockets from a mainline SHA whose
+      # codegen step imports jsonschema; the v4.3.10 release path does not.
+      - name: Set up Python (libwebsockets mainline codegen)
+        if: ${{ contains(matrix.config.cmake_flags, 'USE_MBEDTLS4') }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install jsonschema
+        if: ${{ contains(matrix.config.cmake_flags, 'USE_MBEDTLS4') }}
+        run: pip install jsonschema
+
       - name: Configure and build ${{ matrix.config.name }}
         run: |
           if [[ "${{ matrix.compiler }}" == "gcc" ]]; then
