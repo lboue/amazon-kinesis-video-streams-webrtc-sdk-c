@@ -141,9 +141,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install jsonschema
+      - name: Install jsonschema + jinja2
         if: ${{ contains(matrix.config.cmake_flags, 'USE_MBEDTLS4') }}
-        run: pip install jsonschema
+        run: pip install jsonschema jinja2
 
       - name: Configure and build ${{ matrix.config.name }}
         run: |

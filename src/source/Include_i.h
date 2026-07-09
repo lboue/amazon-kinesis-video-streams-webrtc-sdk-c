@@ -43,8 +43,15 @@ extern "C" {
  * and may break across v4.x point releases. TODO: migrate to PSA Crypto APIs
  * (psa_crypto_init + psa_generate_random + psa_hash_compute + psa_mac_compute)
  * in a follow-up so we can drop this opt-out. */
-#if defined(__has_include) && __has_include(<mbedtls/build_info.h>)
+/* Nested guard: a bare __has_include(...) in an #if is a syntax error on
+ * pre-C23 / older compilers (e.g. GCC < 5) — the && does not stop the parse.
+ * #ifdef __has_include is safe everywhere; only use the operator when present. */
+#ifdef __has_include
+#if __has_include(<mbedtls/build_info.h>)
 #include <mbedtls/build_info.h>
+#else
+#include <mbedtls/version.h>
+#endif
 #else
 #include <mbedtls/version.h>
 #endif
