@@ -121,9 +121,15 @@ STATUS tlsSessionChangeState(PTlsSession, TLS_SESSION_STATE);
 INT32 tlsSessionCertificateVerifyCallback(INT32, X509_STORE_CTX*);
 #elif KVS_USE_MBEDTLS
 /* mbedTLS 3.0 introduced <mbedtls/build_info.h>; 2.x ships only <mbedtls/version.h>.
- * Use __has_include so the gate compiles cleanly on every version. */
-#if defined(__has_include) && __has_include(<mbedtls/build_info.h>)
+ * Nested guard: old preprocessors (GCC < 5) parse the whole #if line even when
+ * defined(__has_include) is false, so __has_include(...) must not appear on the
+ * same line as the defined() check. */
+#ifdef __has_include
+#if __has_include(<mbedtls/build_info.h>)
 #include <mbedtls/build_info.h>
+#else
+#include <mbedtls/version.h>
+#endif
 #else
 #include <mbedtls/version.h>
 #endif
