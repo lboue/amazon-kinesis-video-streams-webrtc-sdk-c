@@ -1,0 +1,25 @@
+
+# Waveshare ESP32-P4-Nano overrides for media_adapter (streaming_only).
+#
+# The Nano's onboard ESP32-C6 SDIO link and camera SCCB I2C bus are wired
+# identically to Espressif's ESP32-P4 Function EV Board V1.2 (verified
+# against Waveshare's own Brookesia firmware and BSP source: I2C SDA=GPIO7/
+# SCL=GPIO8, SDIO CLK=GPIO18/CMD=GPIO19/D0-D3=GPIO14-17/RESET=GPIO54), so
+# apply this file on top of sdkconfig.defaults.esp32p4 to only change the
+# camera sensor:
+#
+#   idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32p4;sdkconfig.defaults.esp32p4.waveshare_nano" set-target esp32p4
+#   idf.py build
+#
+# The Nano ships with a 5MP OV5647 (Raspberry Pi Camera V1) sensor instead
+# of the Function EV Board's SC2336, so disable SC2336 and enable OV5647.
+
+CONFIG_CAMERA_SC2336=n
+CONFIG_CAMERA_SC2336_AUTO_DETECT=n
+CONFIG_CAMERA_SC2336_AUTO_DETECT_MIPI_INTERFACE_SENSOR=n
+CONFIG_CAMERA_SC2336_MIPI_RAW8_1920x1080_30FPS=n
+
+CONFIG_CAMERA_OV5647=y
+CONFIG_CAMERA_OV5647_AUTO_DETECT=y
+CONFIG_CAMERA_OV5647_AUTO_DETECT_MIPI_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV5647_MIPI_RAW10_1920x1080_30FPS=y
