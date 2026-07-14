@@ -29,6 +29,22 @@ This is **half of a two-device system**:
 | **Camera** | OV2640, OV3660, OV5640, etc. | Built-in on Function EV Board |
 | **Network Processor** | ESP32-C6 (onboard) | Runs `signaling_only` example |
 
+**Alternative board: Waveshare ESP32-P4-Nano** — its onboard ESP32-C6, I2C,
+I2S and SDIO wiring are identical to the Function EV Board's (same ES8311
+audio codec, same pins), so this example runs on it unmodified except for
+the camera sensor: the Nano ships a 5MP **OV5647** instead of the Function EV
+Board's SC2336/OV5640/etc. Use the
+[`sdkconfig.defaults.esp32p4.waveshare_nano`](sdkconfig.defaults.esp32p4.waveshare_nano)
+overlay on top of `sdkconfig.defaults.esp32p4`:
+
+```bash
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32p4;sdkconfig.defaults.esp32p4.waveshare_nano" set-target esp32p4
+idf.py build
+```
+
+Verified with a real `idf.py build` on IDF v5.4.1 (clean build, no source
+changes needed) — not yet tested on physical hardware.
+
 ### Optional Hardware
 - **Microphone**: I2S microphone for audio streaming
 - **Speaker**: I2S speaker for bidirectional audio
