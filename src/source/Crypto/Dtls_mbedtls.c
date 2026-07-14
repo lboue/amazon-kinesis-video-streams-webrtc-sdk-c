@@ -400,7 +400,7 @@ INT32 dtlsSessionKeyDerivationCallback(PVOID customData, const unsigned char* pM
     LEAVES();
     return 0;
 }
-#elif !MBEDTLS_V4_OR_LATER
+#else
 VOID dtlsSessionKeyDerivationCallback(PVOID customData, mbedtls_ssl_key_export_type secret_type, const unsigned char* pMasterSecret,
                                       size_t pMasterSecretLen, const unsigned char clientRandom[MAX_DTLS_RANDOM_BYTES_LEN],
                                       const unsigned char serverRandom[MAX_DTLS_RANDOM_BYTES_LEN], mbedtls_tls_prf_types tlsProfile)
@@ -488,12 +488,16 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     mbedtls_ssl_set_bio(&pDtlsSession->sslCtx, pDtlsSession, dtlsSessionSendCallback, dtlsSessionReceiveCallback, NULL);
     CHK_STATUS(dtlsSessionConfigureExpectedServerHostname(pDtlsSession, isServer));
 
-#if !MBEDTLS_BEFORE_V3 && !MBEDTLS_V4_OR_LATER
-    /* mbedTLS 3.x: register a master-secret callback so we can call
-     * mbedtls_ssl_tls_prf() to derive SRTP keying material post-handshake.
-     * mbedTLS 4 drops the legacy PRF helper, so we instead use
-     * mbedtls_ssl_export_keying_material() directly in
-     * dtlsSessionPopulateKeyingMaterial() and need no callback. */
+#if !MBEDTLS_BEFORE_V3
+    /* Register a key-export callback to capture the master secret + client/server
+     * randoms at handshake time, then derive SRTP keying material post-handshake
+     * with mbedtls_ssl_tls_prf(). This path is used for both mbedTLS 3.x and 4.x.
+     *
+     * We deliberately do NOT use the post-handshake mbedtls_ssl_export_keying_material()
+     * for DTLS: mbedTLS defers promoting ssl->transform (it keeps the last flight
+     * buffered) while already reporting the handshake as over, so the exporter reads
+     * a NULL ssl->transform->randbytes and crashes. The callback+tls_prf path avoids
+     * that by capturing the material during the handshake. */
     mbedtls_ssl_set_export_keys_cb(&pDtlsSession->sslCtx, dtlsSessionKeyDerivationCallback, pDtlsSession);
 #endif
     mbedtls_ssl_set_timer_cb(&pDtlsSession->sslCtx, &pDtlsSession->transmissionTimer, dtlsSessionSetTimerCallback, dtlsSessionGetTimerCallback);
@@ -695,32 +699,17 @@ STATUS dtlsSessionPopulateKeyingMaterial(PDtlsSession pDtlsSession, PDtlsKeyingM
     BOOL locked = FALSE;
     BYTE keyingMaterialBuffer[MAX_SRTP_MASTER_KEY_LEN * 2 + MAX_SRTP_SALT_KEY_LEN * 2];
     mbedtls_dtls_srtp_info negotiatedSRTPProfile;
-#if !MBEDTLS_V4_OR_LATER
     PTlsKeys pKeys;
-#endif
 
     CHK(pDtlsSession != NULL && pDtlsKeyingMaterial != NULL, STATUS_NULL_ARG);
 
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
 
-#if MBEDTLS_V4_OR_LATER
-    /* mbedTLS 4 removes mbedtls_ssl_tls_prf(). Pull the SRTP keying material
-     * directly via the RFC 5705 exporter (same shape we use for OpenSSL). */
-    {
-        INT32 exportRet = mbedtls_ssl_export_keying_material(&pDtlsSession->sslCtx, keyingMaterialBuffer, ARRAY_SIZE(keyingMaterialBuffer),
-                                                             KEYING_EXTRACTOR_LABEL, ARRAY_SIZE(KEYING_EXTRACTOR_LABEL) - 1, NULL, 0, 0);
-        if (exportRet != 0) {
-            LOG_MBEDTLS_ERROR("mbedtls_ssl_export_keying_material", exportRet);
-        }
-        CHK(exportRet == 0, STATUS_INTERNAL_ERROR);
-    }
-#else
     pKeys = &pDtlsSession->tlsKeys;
     CHK(mbedtls_ssl_tls_prf(pKeys->tlsProfile, pKeys->masterSecret, ARRAY_SIZE(pKeys->masterSecret), KEYING_EXTRACTOR_LABEL, pKeys->randBytes,
                             ARRAY_SIZE(pKeys->randBytes), keyingMaterialBuffer, ARRAY_SIZE(keyingMaterialBuffer)) == 0,
         STATUS_INTERNAL_ERROR);
-#endif
 
     pDtlsKeyingMaterial->key_length = MAX_SRTP_MASTER_KEY_LEN + MAX_SRTP_SALT_KEY_LEN;
 
